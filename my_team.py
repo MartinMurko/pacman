@@ -202,8 +202,25 @@ class ReflexCaptureAgent(CaptureAgent):
 
 
 class OffensiveReflexAgent(ReflexCaptureAgent):
-    MAXFOOD=5       #koliko hrane nosimo, preden gremo domov
-    MGHOSTDIST=5    #razdalja najbližjega duha, pri kateri se ga izogibamo
+    CARRY_BASE=5      #koliko hrane nosimo, preden gremo domov, ko smo tik ob meji
+    CARRY_DIST=0      #koliko več hrane nosimo za vsako polje, ki smo oddaljeni od doma
+    CARRY_MIN=2       #najmanj hrane, ki jo naberemo, preden gremo domov
+    CARRY_MAX=20      #največ hrane, ki jo naberemo, preden gremo domov
+    MGHOSTDIST=5      #razdalja najbližjega duha, pri kateri se ga izogibamo
+    DANGER_RADIUS=1   #polja do te razdalje od duha so nevarna
+    SCARED_SAFE=2     #duh, ki bo prestrašen le še toliko potez ali manj, je nevaren
+    END_MARGIN=5      #rezerva potez, da pridemo domov pred koncem igre
+    TRAP_MARGIN=1     #rezerva potez pri odločanju, ali je slepa pot past
+    SCARED_MARGIN=3   #rezerva potez pri jedenju hrane, ko so nasprotniki prestrašeni
+
+    def max_food(self,pos):
+        #koliko hrane lahko nosimo, preden se vrnemo domov, to je odvisno od razdalje do doma
+        m=int(self.CARRY_BASE+self.CARRY_DIST*self.hdist(pos))
+        if(m<self.CARRY_MIN):
+            m=self.CARRY_MIN
+        if(m>self.CARRY_MAX):
+            m=self.CARRY_MAX
+        return m
 
     def decide(self,game_state):
         bot=game_state.get_agent_state(self.index)
@@ -213,27 +230,25 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
         #nevarni nasprotniki (niso prestrašeni in niso pacmani)
         ghosts=[]
         for index,st in self.visible_enemies(game_state):
-            if not st.is_pacman and st.scared_timer<=2:
+            if not st.is_pacman and st.scared_timer<=self.SCARED_SAFE:
                 ghosts.append(st.get_position())
         #razdalja do najbližjega duh
         ghostd=10000
         for g in ghosts:
             ghostd=min(ghostd,self.dist(pos,g))
-        #nevarna polja so duhovi, slepe ulice in njihovi sosedje
+        #nevarna polja so polja blizu duhov na njihovi strani in slepe ulice
         danger=set()
         for g in ghosts:
-            if(g in self.enemy_set):
-                danger.add(g)
-            for n in self.neighbors(g):
-                if(n in self.enemy_set):
-                    danger.add(n)
+            for c in self.enemy_side:
+                if(self.dist(g,c)<=self.DANGER_RADIUS):
+                    danger.add(c)
         danger.update(self.traps(pos,ghosts))
         action=self.scared_eat(game_state,pos,food)
         if(action is not None):
             return action
         if(bot.num_carrying>0):
             #vrnemo se domov, če je hrane skoraj zmanjkalo, je nosimo dovolj, je duh blizu ali pa zmanjkuje časa
-            if(len(food)<=2 or bot.num_carrying>=self.MAXFOOD or ghostd<=self.MGHOSTDIST or game_state.data.timeleft//4<=self.hdist(pos)+5):
+            if(len(food)<=2 or bot.num_carrying>=self.max_food(pos) or ghostd<=self.MGHOSTDIST or game_state.data.timeleft//4<=self.hdist(pos)+self.END_MARGIN):
                 targets=list(self.home_border)
                 if(ghostd<=self.MGHOSTDIST):
                     for c in capsules:
@@ -273,7 +288,7 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
             ghostd=10000
             for g in ghosts:
                 ghostd=min(ghostd,self.dist(g,e))
-            if(ghostd<=self.dist(pos,e)+2*self.depth[s]+1):
+            if(ghostd<=self.dist(pos,e)+2*self.depth[s]+self.TRAP_MARGIN):
                 bad.add(s)
         return bad
 
@@ -287,7 +302,7 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
         best=None
         bestd=-1
         for f in food:
-            if(self.dist(pos,f)+self.hdist(f)+3<t):
+            if(self.dist(pos,f)+self.hdist(f)+self.SCARED_MARGIN<t):
                 if(self.hdist(f)>bestd):
                     best=f
                     bestd=self.hdist(f)
@@ -297,6 +312,8 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
 
 
 class DefensiveReflexAgent(ReflexCaptureAgent):
+    FLEE_DIST=2          #ko smo prestrašeni, se od nasprotnika umaknemo, če je bližje od tega
+    INTERCEPT_MARGIN=0   #za koliko potez moramo prehiteti nasprotnika, da ga čakamo na meji
 
     def register_initial_state(self,game_state):
         super().register_initial_state(game_state)
@@ -341,7 +358,7 @@ class DefensiveReflexAgent(ReflexCaptureAgent):
             target=self.closest(pos,invaders)
             #Če smo prestrašeni, se oddaljimo od nasportnika
             if(bot.scared_timer>0):
-                if(self.dist(pos,target)<=2):
+                if(self.dist(pos,target)<=self.FLEE_DIST):
                     return self.flee(game_state,[target])
             #če je nasprotnik tik ob nas, ga pojemo
             elif(self.dist(pos,target)==1):
@@ -370,6 +387,6 @@ class DefensiveReflexAgent(ReflexCaptureAgent):
             return None
         pos=self.my_pos(game_state)
         b=self.closest(self.last_eaten,self.home_border)
-        if(self.dist(pos,b)>=self.dist(opp,b)):
+        if(self.dist(pos,b)+self.INTERCEPT_MARGIN>=self.dist(opp,b)):
             return None
         return self.move(game_state,b,avoid=self.enemy_set)
