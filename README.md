@@ -28,9 +28,7 @@ DEFENDER:
 TO DO: 
     Strategy rather than greedy.
 
-    Dead ends.
-
-    Attacker chasing ghsots when they are scared.
+    Attacker chasing ghosts when they are scared.
 
     Dynamic roles rather than only attack/defense.
 
