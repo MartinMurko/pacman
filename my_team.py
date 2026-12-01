@@ -202,15 +202,15 @@ class ReflexCaptureAgent(CaptureAgent):
 
 
 class OffensiveReflexAgent(ReflexCaptureAgent):
-    CARRY_BASE=5      #koliko hrane nosimo, preden gremo domov, ko smo tik ob meji
-    CARRY_DIST=0      #koliko več hrane nosimo za vsako polje, ki smo oddaljeni od doma
+    CARRY_BASE=7      #koliko hrane nosimo, preden gremo domov, ko smo tik ob meji
+    CARRY_DIST=0.3      #koliko več hrane nosimo za vsako polje, ki smo oddaljeni od doma
     CARRY_MIN=2       #najmanj hrane, ki jo naberemo, preden gremo domov
     CARRY_MAX=20      #največ hrane, ki jo naberemo, preden gremo domov
-    MGHOSTDIST=5      #razdalja najbližjega duha, pri kateri se ga izogibamo
+    MGHOSTDIST=4      #razdalja najbližjega duha, pri kateri se ga izogibamo
     DANGER_RADIUS=1   #polja do te razdalje od duha so nevarna
     SCARED_SAFE=2     #duh, ki bo prestrašen le še toliko potez ali manj, je nevaren
     END_MARGIN=5      #rezerva potez, da pridemo domov pred koncem igre
-    TRAP_MARGIN=1     #rezerva potez pri odločanju, ali je slepa pot past
+    TRAP_MARGIN=-1     #rezerva potez pri odločanju, ali je slepa pot past
     SCARED_MARGIN=3   #rezerva potez pri jedenju hrane, ko so nasprotniki prestrašeni
 
     def max_food(self,pos):
@@ -313,7 +313,7 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
 
 class DefensiveReflexAgent(ReflexCaptureAgent):
     FLEE_DIST=2          #ko smo prestrašeni, se od nasprotnika umaknemo, če je bližje od tega
-    INTERCEPT_MARGIN=0   #za koliko potez moramo prehiteti nasprotnika, da ga čakamo na meji
+    INTERCEPT_MARGIN=99   #za koliko potez moramo prehiteti nasprotnika, da ga čakamo na meji
 
     def register_initial_state(self,game_state):
         super().register_initial_state(game_state)
