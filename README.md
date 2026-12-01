@@ -1,40 +1,15 @@
 This is my bot for the pacman competition.
 
-Implemented features:
-
-ATTACKER:
-
-    Goes for the nearest food.
-
-    Treats visible enemy ghosts as dangerous unless they're scared.
-
-    Heads home to bank food under certain conditions.
-
-    While running home from a ghost, it goes to a capsule if one is closer than home.
-
-    If a ghost is close and it's carrying nothing, it goes for a capsule.
-
-    If every path is blocked, it runs away from the ghosts.
-
-DEFENDER:
-
-    Guards a border square chosen at game start: the one closest overall to the food it defends.
-
-    Notices when your food disappears and goes there.
-
-    Chases the nearest visible invader.
-
-    When it's scared, it runs away from attacker.
-
-
 TO DO:
 
-    Strategy rather than greedy.
+    Bayes filter for predicting invisible enemy positions (no idea how to do this)
 
-    Attacker chasing ghosts when they are scared.
+    Agents working in tandem rather than only being attack and defence
 
-    Dynamic roles rather than only attack/defense.
+    Terrible performance in very open games, great performance in closed games (likely due to the dead path finding which currently carries)
 
-    Use noisy distance readings also.
+    Currently patroling border where opponent is likely to exit, however this is horrible if the opponent is smart and steals all the food, i need to make the defender control the biggest group of food instead
 
-    Tune some settings.
+    A* for pathfinding
+
+    Fine tuning constants against the available last year opponents
