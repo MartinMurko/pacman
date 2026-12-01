@@ -5,44 +5,53 @@ from contest.game import Directions, Actions
 from contest.util import nearest_point
 
 def create_team(first_index, second_index, is_red, first='OffensiveReflexAgent', second='DefensiveReflexAgent', num_training=0):
+    # Ustvari ekipo: en napadalec in en branilec.
     return [eval(first)(first_index), eval(second)(second_index)]
 
 class ReflexCaptureAgent(CaptureAgent):
+    #skupni razred za oba robota s pomožnimi funkcijami
 
     def register_initial_state(self,game_state):
         CaptureAgent.register_initial_state(self, game_state)
         self.start = game_state.get_agent_position(self.index)
         self.walls = game_state.get_walls()
         mid=self.walls.width//2
+        #meje obeh strani
         if self.red:
             hx=mid-1
             ex=mid
         else:
             hx=mid
             ex=mid-1
+        #vsa prosta polja na nasprotnikovi polovici
         self.enemy_side=[]
         for i in range (self.walls.width):
             for j in range (self.walls.height):
                 if(not self.walls[i][j] and not self.is_home((i,j))):
                     self.enemy_side.append((i,j))
         self.enemy_set=set(self.enemy_side)
+        #polja na meji, kjer lahko prestopimo na drugo stran
         self.home_border=[]
         for i in range (self.walls.height):
             if(not self.walls[hx][i] and not self.walls[ex][i]):
                 self.home_border.append((hx,i))
         self.find_dead_ends()
+
     def find_dead_ends(self):
+        #poišče slepe poti v labirintu
         cells=[]
         for i in range (self.walls.width):
             for j in range (self.walls.height):
                 if(not self.walls[i][j]):
                     cells.append((i,j))
+        #stopnja polja je enaka številu prostih sosedov, ki jih ima, začnemo iskati s polji, ki imajo stopnjo 1 saj so to konci mrtvih poti
         degree={}
         stack=[]
         for c in cells:
             degree[c]=len(self.neighbors(c))
             if(degree[c]<=1):
                 stack.append(c)
+        #odstranimo polje, če sosed postane slepi konec, ga dodamo na sklad
         removed=set()
         while(len(stack)>0):
             c=stack.pop()
@@ -54,6 +63,7 @@ class ReflexCaptureAgent(CaptureAgent):
                     degree[n]-=1
                     if(degree[n]<=1):
                         stack.append(n)
+        #BFS iz jedra navzven v odstranjena polja in ugotovimo kako globoko v slepi poti je polje
         self.depth={}
         self.exit={}
         queue=[]
@@ -77,6 +87,7 @@ class ReflexCaptureAgent(CaptureAgent):
                 self.dead_ends.append(c)
 
     def choose_action(self,game_state):
+        #izberemo eno veljavno potezo
         legal = game_state.get_legal_actions(self.index)
         try:
             action=self.decide(game_state)
@@ -87,15 +98,18 @@ class ReflexCaptureAgent(CaptureAgent):
         return action
 
     def decide(self,game_state):
+        #abstraktna funkcija za odločanje, mora biti implementirana
         raise NotImplementedError
 
     def my_pos(self,game_state):
         return game_state.get_agent_position(self.index)
 
     def dist(self,a,b):
+        #razdalja med dvema poljema
         return self.get_maze_distance(a,b)
 
     def closest(self,pos,targets):
+        #Najbližji cilj, glede na razdaljo
         best=None
         bestd=None
         for t in targets:
@@ -106,9 +120,11 @@ class ReflexCaptureAgent(CaptureAgent):
         return best
 
     def hdist(self,pos):
+        #pot do najbližjega domačega polja
         return self.dist(pos,self.closest(pos,self.home_border))
 
     def visible_enemies(self,game_state):
+        #vidni nasprotniki
         ene=[]
         for i in self.get_opponents(game_state):
             st=game_state.get_agent_state(i)
@@ -117,6 +133,7 @@ class ReflexCaptureAgent(CaptureAgent):
         return ene
 
     def is_home(self,pos):
+        #ali je polje naše
         mid=self.walls.width//2
         if(self.red):
             return pos[0]<mid
@@ -124,6 +141,7 @@ class ReflexCaptureAgent(CaptureAgent):
             return pos[0]>=mid
 
     def neighbors(self,pos):
+        #sosednja polja enega polja
         res=[]
         for n in Actions.get_legal_neighbors(pos,self.walls):
             if(n!=pos):
@@ -131,13 +149,15 @@ class ReflexCaptureAgent(CaptureAgent):
         return res
 
     def next_pos(self,pos,action):
+        #pozicija, če naredimo neko potezo
         dx,dy=Actions.direction_to_vector(action)
         return (int(pos[0]+dx),int(pos[1]+dy))
 
     def move(self,game_state,target,avoid=()):
         return self.move_any(game_state,[target],avoid)
-        
+
     def move_any(self,game_state,targets,avoid=()):
+        #BFS, do najbližjega cilja, izogiba se poljem v avoid
         pos=self.my_pos(game_state)
         goal=set(targets)
         if(pos in goal):
@@ -166,6 +186,7 @@ class ReflexCaptureAgent(CaptureAgent):
         return None
 
     def flee(self,game_state,threats):
+        #izbere potezo, ki nas najbolj oddalji od najbližje grožnje
         pos=self.my_pos(game_state)
         baction=None
         bdist=None
@@ -181,21 +202,24 @@ class ReflexCaptureAgent(CaptureAgent):
 
 
 class OffensiveReflexAgent(ReflexCaptureAgent):
-    MAXFOOD=5
-    MGHOSTDIST=5
+    MAXFOOD=5       #koliko hrane nosimo, preden gremo domov
+    MGHOSTDIST=5    #razdalja najbližjega duha, pri kateri se ga izogibamo
 
     def decide(self,game_state):
         bot=game_state.get_agent_state(self.index)
         pos=bot.get_position()
         food=self.get_food(game_state).as_list()
         capsules=self.get_capsules(game_state)
+        #nevarni nasprotniki (niso prestrašeni in niso pacmani)
         ghosts=[]
         for index,st in self.visible_enemies(game_state):
             if not st.is_pacman and st.scared_timer<=2:
                 ghosts.append(st.get_position())
+        #razdalja do najbližjega duh
         ghostd=10000
         for g in ghosts:
             ghostd=min(ghostd,self.dist(pos,g))
+        #nevarna polja so duhovi, slepe ulice in njihovi sosedje
         danger=set()
         for g in ghosts:
             if(g in self.enemy_set):
@@ -205,6 +229,7 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
                     danger.add(n)
         danger.update(self.traps(pos,ghosts))
         if(bot.num_carrying>0):
+            #vrnemo se domov, če je hrane skoraj zmanjkalo, je nosimo dovolj, je duh blizu ali pa zmanjkuje časa
             if(len(food)<=2 or bot.num_carrying>=self.MAXFOOD or ghostd<=self.MGHOSTDIST or game_state.data.timeleft//4<=self.hdist(pos)+5):
                 targets=list(self.home_border)
                 if(ghostd<=self.MGHOSTDIST):
@@ -214,10 +239,12 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
                 if(action is None):
                     action=self.flee(game_state,ghosts)
                 return action
+        #če je duh blizu in so blizu kapsule, pojdi po kapsulo
         if(ghostd<=self.MGHOSTDIST and len(capsules)>0):
             action=self.move_any(game_state,capsules,avoid=danger)
             if(action is not None):
                 return action
+        #pobiraj najbližjo hrano, drugače probaj priti domov, ali beži od nasprotnika
         if(len(food)>0):
             action=self.move_any(game_state,food,avoid=danger)
             if(action is None):
@@ -228,6 +255,7 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
         return self.move_any(game_state,self.home_border,avoid=danger)
 
     def traps(self,pos,ghosts):
+        #vrne slepe poti
         bad=set()
         if(len(ghosts)==0):
             return bad
@@ -235,6 +263,7 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
         myexit=self.exit.get(pos,pos)
         for s in self.dead_ends:
             e=self.exit[s]
+            #če se slučajno znajdemo v slepi poti, ne blokiramo izhoda
             if(e==myexit and self.depth[s]<=mydepth):
                 continue
             ghostd=10000
@@ -250,7 +279,8 @@ class DefensiveReflexAgent(ReflexCaptureAgent):
     def register_initial_state(self,game_state):
         super().register_initial_state(game_state)
         self.last_food=set(self.get_food_you_are_defending(game_state).as_list())
-        self.last_eaten = None
+        self.last_eaten = None  # zadnje mesto, kjer je nasprotnik pojedel hrano
+        #izračuna polje, ki ga straži, to je polje, z najmanjšo dolžino do vseh naših hran
         food = list(self.last_food)
         bsquare = None
         btotal = None
@@ -267,6 +297,7 @@ class DefensiveReflexAgent(ReflexCaptureAgent):
         bot=game_state.get_agent_state(self.index)
         pos=bot.get_position()
         stay_home=self.enemy_set
+        #najde ravnokar pojedeno hrano
         food=set(self.get_food_you_are_defending(game_state).as_list())
         for f in self.last_food:
             if(f not in food):
@@ -274,21 +305,49 @@ class DefensiveReflexAgent(ReflexCaptureAgent):
         self.last_food=food
         if(self.last_eaten is not None and pos==self.last_eaten):
             self.last_eaten=None
+        invader_home=False
+        for i in self.get_opponents(game_state):
+            if(game_state.get_agent_state(i).is_pacman):
+                invader_home=True
+        if(not invader_home):
+            self.last_eaten=None
         invaders=[]
         for index,st in self.visible_enemies(game_state):
             if(st.is_pacman):
                 invaders.append(st.get_position())
         if(len(invaders)>0):
             target=self.closest(pos,invaders)
-            self.last_eaten=None
+            #Če smo prestrašeni, se oddaljimo od nasportnika
             if(bot.scared_timer>0):
                 if(self.dist(pos,target)<=2):
                     return self.flee(game_state,[target])
+            #če je nasprotnik tik ob nas, ga pojemo
+            elif(self.dist(pos,target)==1):
+                return self.move(game_state,target,avoid=stay_home)
+            #počakaj na meji, če pridemo tja pred nasprotnikom
+            action=self.intercept(game_state,target)
+            if(action is not None):
+                return action
             action=self.move(game_state,target,avoid=stay_home)
             if(action is not None):
                 return action
+        #nasprotnika ne vidimo, njegova pozicija je približno tam, kjer je nazadnje jedel
         if(self.last_eaten is not None):
+            action=self.intercept(game_state,self.last_eaten)
+            if(action is not None):
+                return action
+            #pojdi do mesta nazadnje pojedene hrane
             action=self.move(game_state,self.last_eaten,avoid=stay_home)
             if(action is not None):
                 return action
         return self.move(game_state,self.guard,avoid=stay_home)
+
+    def intercept(self,game_state,opp):
+        #polje na meji, ki je najbližje nazadnje pojedeni hrani tam počakamo, če lahko pridemo do njega pred nasprotnikom, drugače vrne None
+        if(self.last_eaten is None):
+            return None
+        pos=self.my_pos(game_state)
+        b=self.closest(self.last_eaten,self.home_border)
+        if(self.dist(pos,b)>=self.dist(opp,b)):
+            return None
+        return self.move(game_state,b,avoid=self.enemy_set)
