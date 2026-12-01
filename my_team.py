@@ -313,8 +313,6 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
 
 class DefensiveReflexAgent(ReflexCaptureAgent):
     FLEE_DIST=2          #ko smo prestrašeni, se od nasprotnika umaknemo, če je bližje od tega
-    INTERCEPT_MARGIN=99   #za koliko potez moramo prehiteti nasprotnika, da ga čakamo na meji
-
     def register_initial_state(self,game_state):
         super().register_initial_state(game_state)
         self.last_food=set(self.get_food_you_are_defending(game_state).as_list())
@@ -338,12 +336,17 @@ class DefensiveReflexAgent(ReflexCaptureAgent):
         stay_home=self.enemy_set
         #najde ravnokar pojedeno hrano
         food=set(self.get_food_you_are_defending(game_state).as_list())
+        self.update_guard(food)
         for f in self.last_food:
             if(f not in food):
                 self.last_eaten=f
         self.last_food=food
+        #ko pridemo do nazadnje pojedene hrane, ampak ne vidimo napadalca, predvidevamo, da je šel do najbližje hrane
         if(self.last_eaten is not None and pos==self.last_eaten):
-            self.last_eaten=None
+            if(len(food)>0):
+                self.last_eaten=self.closest(pos,list(food))
+            else:
+                self.last_eaten=None
         invader_home=False
         for i in self.get_opponents(game_state):
             if(game_state.get_agent_state(i).is_pacman):
@@ -353,9 +356,18 @@ class DefensiveReflexAgent(ReflexCaptureAgent):
         invaders=[]
         for index,st in self.visible_enemies(game_state):
             if(st.is_pacman):
-                invaders.append(st.get_position())
+                invaders.append((st.get_position(),st.num_carrying))
         if(len(invaders)>0):
-            target=self.closest(pos,invaders)
+            #lovimo nasprotnika, ki nosi več hrane
+            target=None
+            bcarry=-1
+            bd=None
+            for p,carry in invaders:
+                d=self.dist(pos,p)
+                if(carry>bcarry or (carry==bcarry and d<bd)):
+                    target=p
+                    bcarry=carry
+                    bd=d
             #Če smo prestrašeni, se oddaljimo od nasportnika
             if(bot.scared_timer>0):
                 if(self.dist(pos,target)<=self.FLEE_DIST):
@@ -363,8 +375,6 @@ class DefensiveReflexAgent(ReflexCaptureAgent):
             #če je nasprotnik tik ob nas, ga pojemo
             elif(self.dist(pos,target)==1):
                 return self.move(game_state,target,avoid=stay_home)
-            #počakaj na meji, če pridemo tja pred nasprotnikom
-            action=self.intercept(game_state,target)
             if(action is not None):
                 return action
             action=self.move(game_state,target,avoid=stay_home)
@@ -372,7 +382,6 @@ class DefensiveReflexAgent(ReflexCaptureAgent):
                 return action
         #nasprotnika ne vidimo, njegova pozicija je približno tam, kjer je nazadnje jedel
         if(self.last_eaten is not None):
-            action=self.intercept(game_state,self.last_eaten)
             if(action is not None):
                 return action
             #pojdi do mesta nazadnje pojedene hrane
@@ -381,12 +390,16 @@ class DefensiveReflexAgent(ReflexCaptureAgent):
                 return action
         return self.move(game_state,self.guard,avoid=stay_home)
 
-    def intercept(self,game_state,opp):
-        #polje na meji, ki je najbližje nazadnje pojedeni hrani tam počakamo, če lahko pridemo do njega pred nasprotnikom, drugače vrne None
-        if(self.last_eaten is None):
-            return None
-        pos=self.my_pos(game_state)
-        b=self.closest(self.last_eaten,self.home_border)
-        if(self.dist(pos,b)+self.INTERCEPT_MARGIN>=self.dist(opp,b)):
-            return None
-        return self.move(game_state,b,avoid=self.enemy_set)
+    def update_guard(self,food):
+        #straži mejno polje, ki je najbližje vsej hrani, ki nam je še ostala
+        bsquare=None
+        btotal=None
+        for b in self.home_border:
+            total=0
+            for f in food:
+                total+=self.dist(b,f)
+            if(btotal is None or total<btotal):
+                bsquare=b
+                btotal=total
+        if(bsquare is not None):
+            self.guard=bsquare

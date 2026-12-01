@@ -13,3 +13,7 @@ TO DO:
     A* for pathfinding
 
     Fine tuning constants against the available last year opponents
+    
+    Improved defence
+    
+    Dynamic role switching depending on the score
