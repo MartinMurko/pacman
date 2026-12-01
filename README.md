@@ -3,6 +3,7 @@ This is my bot for the pacman competition.
 Implemented features:
 
 ATTACKER:
+
     Goes for the nearest food.
 
     Treats visible enemy ghosts as dangerous unless they're scared.
@@ -16,6 +17,7 @@ ATTACKER:
     If every path is blocked, it runs away from the ghosts.
 
 DEFENDER:
+
     Guards a border square chosen at game start: the one closest overall to the food it defends.
 
     Notices when your food disappears and goes there.
@@ -25,14 +27,13 @@ DEFENDER:
     When it's scared, it runs away from attacker.
 
 
-TO DO: 
+TO DO:
+
     Strategy rather than greedy.
 
     Attacker chasing ghosts when they are scared.
 
     Dynamic roles rather than only attack/defense.
-
-    Eat more food and far away, when they are scared.
 
     Use noisy distance readings also.
 

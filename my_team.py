@@ -228,6 +228,9 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
                 if(n in self.enemy_set):
                     danger.add(n)
         danger.update(self.traps(pos,ghosts))
+        action=self.scared_eat(game_state,pos,food)
+        if(action is not None):
+            return action
         if(bot.num_carrying>0):
             #vrnemo se domov, če je hrane skoraj zmanjkalo, je nosimo dovolj, je duh blizu ali pa zmanjkuje časa
             if(len(food)<=2 or bot.num_carrying>=self.MAXFOOD or ghostd<=self.MGHOSTDIST or game_state.data.timeleft//4<=self.hdist(pos)+5):
@@ -244,6 +247,7 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
             action=self.move_any(game_state,capsules,avoid=danger)
             if(action is not None):
                 return action
+        maxd=10000
         #pobiraj najbližjo hrano, drugače probaj priti domov, ali beži od nasprotnika
         if(len(food)>0):
             action=self.move_any(game_state,food,avoid=danger)
@@ -272,6 +276,24 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
             if(ghostd<=self.dist(pos,e)+2*self.depth[s]+1):
                 bad.add(s)
         return bad
+
+    def scared_eat(self,game_state,pos,food):
+        #jedenje hrane, ko so nasportniki prestrašeni
+        t=10000
+        for i in self.get_opponents(game_state):
+            t=min(t,game_state.get_agent_state(i).scared_timer)
+        #tako, da se vrnemo, preden je konec igre
+        t=min(t,game_state.data.timeleft//4)
+        best=None
+        bestd=-1
+        for f in food:
+            if(self.dist(pos,f)+self.hdist(f)+3<t):
+                if(self.hdist(f)>bestd):
+                    best=f
+                    bestd=self.hdist(f)
+        if(best is None):
+            return None
+        return self.move(game_state,best)
 
 
 class DefensiveReflexAgent(ReflexCaptureAgent):
