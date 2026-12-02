@@ -4,16 +4,25 @@ TO DO:
 
     Bayes filter for predicting invisible enemy positions (no idea how to do this)
 
-    Agents working in tandem rather than only being attack and defence
+    If losing and game is close to done attack with nothing to lose
 
-    Terrible performance in very open games, great performance in closed games (likely due to the dead path finding which currently carries)
+    If nothing happened for 50 moves and its tied, do something (to break draws)
 
-    Currently patroling border where opponent is likely to exit, however this is horrible if the opponent is smart and steals all the food, i need to make the defender control the biggest group of food instead
+    Increase carry limit when both enemies are in our side
 
-    A* for pathfinding
+    Bank early if the way home is tight
 
-    Fine tuning constants against the available last year opponents
-    
-    Improved defence
-    
-    Dynamic role switching depending on the score
+    If we are pinned down in enemy territory and losing kill yourself (pacman)
+
+    Scared defender shadowing the opponent
+
+    Dont eat another capsule if enemies are still scared
+
+    Choose ways home in a way also to increase distance from enemy
+
+    On initialization calculate all pairs of squares, to find pairs of pacman square vs ghost square where escape is impossible with optimal play (very hard)
+
+    Safe squares calculating, those are squares where we can get home safely, ahead of every visible enemy ghost (hard)
+
+    Last day only tune constants
+
