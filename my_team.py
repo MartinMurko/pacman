@@ -259,7 +259,7 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
                     action=self.flee(game_state,ghosts)
                 return action
         #če je duh blizu in so blizu kapsule, pojdi po kapsulo
-        if(bot.is_pacman and ghostd<=self.MGHOSTDIST and len(capsules)>0):
+        if(ghostd<=self.MGHOSTDIST and len(capsules)>0):
             action=self.move_any(game_state,capsules,avoid=danger)
             if(action is not None):
                 return action
