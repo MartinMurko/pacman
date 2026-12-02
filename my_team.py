@@ -4,8 +4,7 @@ from contest.capture_agents import CaptureAgent
 from contest.game import Directions, Actions
 from contest.util import nearest_point
 
-def create_team(first_index, second_index, is_red, first='OffensiveReflexAgent', second='DefensiveReflexAgent', num_training=0):
-    # Ustvari ekipo: en napadalec in en branilec.
+def create_team(first_index, second_index, is_red, first='Plunderer', second='Warden', num_training=0):
     return [eval(first)(first_index), eval(second)(second_index)]
 
 class ReflexCaptureAgent(CaptureAgent):
@@ -312,7 +311,7 @@ class ReflexCaptureAgent(CaptureAgent):
         return baction
 
 
-class OffensiveReflexAgent(ReflexCaptureAgent):
+class Plunderer(ReflexCaptureAgent):
     CARRY_BASE=7      #koliko hrane nosimo, preden gremo domov, ko smo tik ob meji
     CARRY_DIST=0.3      #koliko več hrane nosimo za vsako polje, ki smo oddaljeni od doma
     CARRY_MIN=2       #najmanj hrane, ki jo naberemo, preden gremo domov
@@ -503,7 +502,7 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
         return self.move(game_state,best)
 
 
-class DefensiveReflexAgent(OffensiveReflexAgent):
+class Warden(Plunderer):
     FLEE_DIST=2          #ko smo prestrašeni, se od nasprotnika umaknemo, če je bližje od tega
     ALLIN_TIME=100       #ko izgubljamo in je do konca še toliko potez, branilec začne napadati
     SCARED_ATTACK=15     #ko je branilec prestrašen še toliko potez, gre v napad
@@ -527,11 +526,11 @@ class DefensiveReflexAgent(OffensiveReflexAgent):
 
     def decide(self,game_state):
         if(self.get_score(game_state)<0 and game_state.data.timeleft//4<self.ALLIN_TIME):
-            return OffensiveReflexAgent.decide(self,game_state)
+            return Plunderer.decide(self,game_state)
         bot=game_state.get_agent_state(self.index)
         pos=bot.get_position()
         if(bot.scared_timer>self.hdist(self.my_pos(game_state))):
-            return OffensiveReflexAgent.decide(self,game_state)
+            return Plunderer.decide(self,game_state)
         if(bot.is_pacman):
             danger=set()
             for index,st in self.visible_enemies(game_state):
