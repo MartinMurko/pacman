@@ -450,6 +450,7 @@ class DefensiveReflexAgent(OffensiveReflexAgent):
                 bsquare=b
                 btotal=total
         self.guard=bsquare
+        self.build_contain(game_state)
 
     def decide(self,game_state):
         if(self.get_score(game_state)<0 and game_state.data.timeleft//4<self.ALLIN_TIME):
@@ -512,6 +513,11 @@ class DefensiveReflexAgent(OffensiveReflexAgent):
             #če je nasprotnik tik ob nas, ga pojemo
             elif(self.dist(pos,target)==1):
                 return self.move(game_state,target,avoid=stay_home)
+            if(bot.scared_timer==0):
+                p=(int(target[0]),int(target[1]))
+                action=self.contain(game_state,pos,p)
+                if(action is not None):
+                    return action
             action=self.move(game_state,target,avoid=stay_home)
             if(action is not None):
                 return action
@@ -535,7 +541,6 @@ class DefensiveReflexAgent(OffensiveReflexAgent):
             if(action is not None):
                 return action
         return self.move(game_state,self.guard,avoid=stay_home)
-
     def update_guard(self,food):
         #straži mejno polje, ki je najbližje vsej hrani, ki nam je še ostala
         bsquare=None
@@ -549,3 +554,81 @@ class DefensiveReflexAgent(OffensiveReflexAgent):
                 btotal=total
         if(bsquare is not None):
             self.guard=bsquare
+    
+    def build_contain(self,game_state):
+        #izračunane vse kombinacije polja našega branilca in nasprotnega napadalca na nasi strani; ali je nasprotnik ujet na nai strani in nemore priti do kapsule s samo enim branilcem
+        home=[]
+        for c in self.all_cells:
+            if(self.is_home(c)):
+                home.append(c)
+        #kam se lahko premaknemo s polja
+        steps={}
+        for c in home:
+            steps[c]=[c]
+            for n in self.neighbors(c):
+                if(self.is_home(n)):
+                    steps[c].append(n)
+        capsules=set(self.get_capsules_you_are_defending(game_state))
+        border=set(self.home_border)
+        escape=set()
+        q=[]
+        gmove={}
+        for h1 in home:
+            for h2 in home:
+                gmove[(h1,h2)]=len(steps[h1])
+                if(h1==h2):
+                    continue
+                #če jih ne vidimo, ali pa so na kapsuli je pobegnil
+                if(util.manhattan_distance(h1,h2)>5 or h2 in capsules):
+                    escape.add((1,h1,h2))
+                    escape.add((0,h1,h2))
+                    q.append((0,h1,h2))
+                    q.append((1,h1,h2))
+                #če je na meji in je on na potezi, pobegne
+                elif(h2 in border):
+                    escape.add((0,h1,h2))
+                    q.append((0,h1,h2))
+        #od konca nazaj: pobeg razširimo na stanja tik pred tem
+        k=0
+        while(k<len(q)):
+            who,h1,h2=q[k]
+            k+=1
+            if(who==0):
+                #na potezi smo bili mi (s -> h1); stanje izgubimo šele, ko so slabe vse naše poteze
+                for s in steps[h1]:
+                    if(s==h2 or (1,s,h2) in escape):
+                        continue
+                    gmove[(s,h2)]-=1
+                    if(gmove[(s,h2)]==0):
+                        escape.add((1,s,h2))
+                        q.append((1,s,h2))
+            if(who==1):
+                #na potezi je bil on (s -> h2); dovolj mu je ena poteza, ki vodi v pobeg
+                for s in steps[h2]:
+                    if(not s==h1 and not (0,h1,s) in escape):
+                        escape.add((0,h1,s))
+                        q.append((0,h1,s))
+        self.escape=escape
+
+    def contain(self,game_state,pos,epos):
+        #izberemo tako potezo, da nasprotnik ne more pobegniti
+        if(not self.is_home(pos) or not self.is_home(epos)):
+            return None
+        bd=None
+        baction=None
+        for m in game_state.get_legal_actions(self.index):
+            np=self.next_pos(pos,m)
+            if(not self.is_home(np)):
+                continue
+            if(np==epos):
+                return m
+            if((0,np,epos)in self.escape):
+                continue
+            d=self.dist(np,epos)
+            if(bd is None or d<bd):
+                bd=d
+                baction=m
+        return baction
+            
+
+
