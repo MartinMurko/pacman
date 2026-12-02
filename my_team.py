@@ -10,6 +10,8 @@ def create_team(first_index, second_index, is_red, first='OffensiveReflexAgent',
 
 class ReflexCaptureAgent(CaptureAgent):
     #skupni razred za oba robota s pomožnimi funkcijami
+    beliefs={}
+    prev_food={}
 
     def register_initial_state(self,game_state):
         CaptureAgent.register_initial_state(self, game_state)
@@ -36,6 +38,97 @@ class ReflexCaptureAgent(CaptureAgent):
             if(not self.walls[hx][i] and not self.walls[ex][i]):
                 self.home_border.append((hx,i))
         self.find_dead_ends()
+        #izračun prostih polj  (za bayesov filter)
+        self.all_cells=[]
+        for i in range (self.walls.width):
+            for j in range (self.walls.height):
+                if(not self.walls[i][j]):
+                    self.all_cells.append((i,j))
+        self.init_beliefs(game_state)
+
+    def init_beliefs(self,game_state):
+        #bayes začetek: vsak nasprotnik je na svojem začetnem polju
+        for o in self.get_opponents(game_state):
+            ReflexCaptureAgent.beliefs[o]={game_state.get_initial_agent_position(o):1.0}
+        ReflexCaptureAgent.prev_food[self.red]=set(self.get_food_you_are_defending(game_state).as_list())
+
+    def elapse(self,o):
+        #bayes korak 1: nasprotnik se je premaknil, verjetnost vsakega polja razdelimo med sosede
+        old=ReflexCaptureAgent.beliefs[o]
+        new={}
+        for c in old:
+            moves=self.neighbors(c)+[c]
+            for n in moves:
+                if(n not in new):
+                    new[n]=0
+                new[n]+=old[c]/len(moves)
+        ReflexCaptureAgent.beliefs[o]=new
+
+    def possible(self,c,st,team):
+        #bayes korak 2: pacman je na naši strani, duh na njihovi in ne more biti 5 ali manj stran od nas, ker bi ga potem videli
+        if(st.is_pacman!=self.is_home(c)):
+            return False
+        for t in team:
+            if(util.manhattan_distance(c,t)<=5):
+                return False
+        return True
+
+    def update_beliefs(self,game_state):
+        #kliče se na začetku vsake naše poteze, spremeni porazdelitev
+        mover=(self.index-1)%4   #nasprotnik, ki je bil na potezi tik pred nami
+        if(mover in ReflexCaptureAgent.beliefs):
+            self.elapse(mover)
+        #če je hrana pojedena, potem zagotovo vemo njegovo pozicijo
+        food=set(self.get_food_you_are_defending(game_state).as_list())
+        for f in ReflexCaptureAgent.prev_food[self.red]:
+            if(f not in food):
+                ReflexCaptureAgent.beliefs[mover]={f:1.0}
+        ReflexCaptureAgent.prev_food[self.red]=food
+        mypos=self.my_pos(game_state)
+        team=[]
+        for i in self.get_team(game_state):
+            team.append(game_state.get_agent_position(i))
+        noisy=game_state.get_agent_distances()
+        for o in self.get_opponents(game_state):
+            st=game_state.get_agent_state(o)
+            #če ga vidimo, vemo kje je
+            if(st.get_position() is not None):
+                p=st.get_position()
+                ReflexCaptureAgent.beliefs[o]={(int(p[0]),int(p[1])):1.0}
+                continue
+            #bayes koraka 2 in 3: obdržimo samo polja, ki so možna in se ujemajo z noisy distancom
+            old=ReflexCaptureAgent.beliefs[o]
+            new={}
+            t=0
+            for c in old:
+                if(not self.possible(c,st,team)):
+                    continue
+                p=old[c]*game_state.get_distance_prob(util.manhattan_distance(c,mypos),noisy[o])
+                if(p>0):
+                    new[c]=p
+                    t+=p
+            if(t==0):
+                for c in self.all_cells:
+                    if(self.possible(c,st,team) and game_state.get_distance_prob(util.manhattan_distance(c,mypos),noisy[o])>0):
+                        new[c]=1
+                        t+=1
+            if(t==0):
+                new={game_state.get_initial_agent_position(o):1}
+                t=1
+            for c in new:
+                new[c]=new[c]/t
+            ReflexCaptureAgent.beliefs[o]=new
+
+    def estimate(self,o):
+        #izračunamo najbolj verjetno polje nasprotnika
+        b=ReflexCaptureAgent.beliefs[o]
+        best=None
+        bestp=-1
+        for c in b:
+            if(b[c]>bestp):
+                best=c
+                bestp=b[c]
+        return best
 
     def find_dead_ends(self):
         #poišče slepe poti v labirintu
@@ -90,6 +183,7 @@ class ReflexCaptureAgent(CaptureAgent):
         #izberemo eno veljavno potezo
         legal = game_state.get_legal_actions(self.index)
         try:
+            self.update_beliefs(game_state)
             action=self.decide(game_state)
         except Exception:
             action=None
@@ -212,6 +306,8 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
     END_MARGIN=5      #rezerva potez, da pridemo domov pred koncem igre
     TRAP_MARGIN=-1     #rezerva potez pri odločanju, ali je slepa pot past
     SCARED_MARGIN=3   #rezerva potez pri jedenju hrane, ko so nasprotniki prestrašeni
+    SCARED_CAPSULE=10 #če so nasprotniki prestrašeni dlje kot to, ne jej kapsul
+
 
     def max_food(self,pos):
         #koliko hrane lahko nosimo, preden se vrnemo domov, to je odvisno od razdalje do doma
@@ -244,6 +340,15 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
                 if(self.dist(g,c)<=self.DANGER_RADIUS):
                     danger.add(c)
         danger.update(self.traps(pos,ghosts))
+        #ko so nasprotniki še dolgo prestrašeni, druge kapsule ne pojemo, ker bi jo zapravili
+        t=10000
+        for i in self.get_opponents(game_state):
+            st=game_state.get_agent_state(i)
+            if(not st.is_pacman):
+                t=min(t,st.scared_timer)
+        if(t!=10000 and t>self.SCARED_CAPSULE):
+            for c in capsules:
+                danger.add(c)
         action=self.scared_eat(game_state,pos,food)
         if(action is not None):
             return action
@@ -408,6 +513,19 @@ class DefensiveReflexAgent(OffensiveReflexAgent):
             elif(self.dist(pos,target)==1):
                 return self.move(game_state,target,avoid=stay_home)
             action=self.move(game_state,target,avoid=stay_home)
+            if(action is not None):
+                return action
+        #nasprotnika ne vidimo, a vemo, da je na naši strani (is_pacman je vedno viden):
+        #lovimo ga na najverjetnejšem polju, najprej tistega, ki nosi največ hrane
+        hidden=None
+        hcarry=-1
+        for o in self.get_opponents(game_state):
+            st=game_state.get_agent_state(o)
+            if(st.is_pacman and st.get_position() is None and st.num_carrying>hcarry):
+                hidden=o
+                hcarry=st.num_carrying
+        if(hidden is not None):
+            action=self.move(game_state,self.estimate(hidden),avoid=stay_home)
             if(action is not None):
                 return action
         #nasprotnika ne vidimo, njegova pozicija je približno tam, kjer je nazadnje jedel
