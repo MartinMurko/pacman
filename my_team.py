@@ -325,8 +325,10 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
         return self.move(game_state,best)
 
 
-class DefensiveReflexAgent(ReflexCaptureAgent):
+class DefensiveReflexAgent(OffensiveReflexAgent):
     FLEE_DIST=2          #ko smo prestrašeni, se od nasprotnika umaknemo, če je bližje od tega
+    ALLIN_TIME=100       #ko izgubljamo in je do konca še toliko potez, branilec začne napadati
+    SCARED_ATTACK=15     #ko je branilec prestrašen še toliko potez, gre v napad
     def register_initial_state(self,game_state):
         super().register_initial_state(game_state)
         self.last_food=set(self.get_food_you_are_defending(game_state).as_list())
@@ -345,8 +347,24 @@ class DefensiveReflexAgent(ReflexCaptureAgent):
         self.guard=bsquare
 
     def decide(self,game_state):
+        if(self.get_score(game_state)<0 and game_state.data.timeleft//4<self.ALLIN_TIME):
+            return OffensiveReflexAgent.decide(self,game_state)
         bot=game_state.get_agent_state(self.index)
         pos=bot.get_position()
+        if(bot.scared_timer>self.hdist(self.my_pos(game_state))):
+            return OffensiveReflexAgent.decide(self,game_state)
+        if(bot.is_pacman):
+            danger=set()
+            for index,st in self.visible_enemies(game_state):
+                if(not st.is_pacman):
+                    g=st.get_position()
+                    danger.add(g)
+                    for n in self.neighbors(g):
+                        danger.add(n)
+            action=self.move_any(game_state,self.home_border,avoid=danger)
+            if(action is None):
+                action=self.move_any(game_state,self.home_border)
+            return action
         stay_home=self.enemy_set
         #najde ravnokar pojedeno hrano
         food=set(self.get_food_you_are_defending(game_state).as_list())
