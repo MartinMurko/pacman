@@ -45,6 +45,23 @@ class ReflexCaptureAgent(CaptureAgent):
                 if(not self.walls[i][j]):
                     self.all_cells.append((i,j))
         self.init_beliefs(game_state)
+        self.frozen_food=0
+        self.frozen_score=0
+        self.frozen_time=0
+        self.in_deadlock=False
+
+    def frozen_turns(self,game_state):
+        #koliko naših potez je preteklo v zamrznjenem stanju igre (hrana in rezultat se ne spreminjata)
+        frozen_food=len(self.get_food(game_state).as_list())+len(self.get_food_you_are_defending(game_state).as_list())
+        frozen_score=self.get_score(game_state)
+        if(self.frozen_food!=frozen_food or self.frozen_score!=frozen_score):
+            self.frozen_food=frozen_food
+            self.frozen_score=frozen_score
+            self.frozen_time=0
+        else:
+            self.frozen_time+=1
+        return self.frozen_time
+            
 
     def init_beliefs(self,game_state):
         #bayes začetek: vsak nasprotnik je na svojem začetnem polju
@@ -307,6 +324,8 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
     TRAP_MARGIN=-1     #rezerva potez pri odločanju, ali je slepa pot past
     SCARED_MARGIN=3   #rezerva potez pri jedenju hrane, ko so nasprotniki prestrašeni
     SCARED_CAPSULE=10 #če so nasprotniki prestrašeni dlje kot to, ne jej kapsul
+    DEADLOCK_TURNS=40 #toliko krogov brez spremembe, če je remi, da naredimo plan pobrati eno hrano
+    INVISIBLE_MARGIN=2 #nevidni duh je lahko za toliko potez bližje, kot ocenjuje Bayesov filter
 
 
     def max_food(self,pos):
@@ -349,6 +368,25 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
         if(t!=10000 and t>self.SCARED_CAPSULE):
             for c in capsules:
                 danger.add(c)
+        #pat na meji: nič se ne spremeni, mi pa ne vodimo -> varen izlet po eno hrano
+        score=self.get_score(game_state)
+        #pat šele po prvih 60 potezah (na začetku se nič ne spremeni, ker še nihče ni prišel do hrane)
+        if(self.frozen_turns(game_state)>=self.DEADLOCK_TURNS and score<=0 and game_state.data.timeleft//4<=240):
+            self.in_deadlock=True
+        elif(bot.num_carrying==0 or score>0):
+            #stanje se je spremenilo in ničesar ne nesemo domov: konec pata
+            self.in_deadlock=False
+        if(self.in_deadlock):
+            #nosimo dovolj, da prevzamemo vodstvo
+            if(bot.num_carrying>-score):
+                action=self.move_any(game_state,self.home_border,avoid=danger)
+                if(action is not None):
+                    return action
+            else:
+                action=self.safe_trip(game_state,pos,food,danger)
+                if(action is not None):
+                    return action
+
         action=self.scared_eat(game_state,pos,food)
         if(action is not None):
             return action
@@ -410,6 +448,41 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
             if(ghostd<=self.dist(pos,e)+2*self.depth[s]+self.TRAP_MARGIN):
                 bad.add(s)
         return bad
+
+    def safe_trip(self,game_state,pos,food,danger):
+        #varen izlet po eno hrano, če smo v mrtvem stanju
+
+        #ugotovimo stanja nasprotnikov
+        ghosts=[]
+        for o in self.get_opponents(game_state):
+            st=game_state.get_agent_state(o)
+            if(not st.is_pacman):
+                p=st.get_position()
+                margin=0
+                if(p is None):
+                    #nevidnega duha postavimo na najverjetnejše polje, z malo rezerve
+                    p=self.estimate(o)
+                    margin=self.INVISIBLE_MARGIN
+                ghosts.append(((int(p[0]),int(p[1])),margin,st.scared_timer))
+        best=None
+        bestlen=None
+        for f in food:
+            dfood=self.dist(pos,f)
+            ecell=self.closest(f,self.home_border)
+            dhome=dfood+self.dist(f,ecell)
+            safe=True
+            for gpos,margin,scaredt in ghosts:
+                if(scaredt<=dfood+1 and self.dist(gpos,f)-margin<=dfood+1):
+                    safe=False
+                if(scaredt<=dhome+1 and self.dist(gpos,ecell)-margin<=dhome+1):
+                    safe=False
+            if(safe and (best is None or dhome<bestlen)):
+                best=f
+                bestlen=dhome
+        if(best is None):
+            return None
+        return self.move(game_state,best,avoid=danger)
+        
 
     def scared_eat(self,game_state,pos,food):
         #jedenje hrane, ko so nasportniki prestrašeni
@@ -629,6 +702,3 @@ class DefensiveReflexAgent(OffensiveReflexAgent):
                 bd=d
                 baction=m
         return baction
-            
-
-
