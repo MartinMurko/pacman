@@ -281,7 +281,8 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
                         bv=v
                 action=self.move(game_state,best,avoid=self.enemy_set)
             if(action is None):
-                action=self.move_any(game_state,self.home_border,avoid=danger)if(action is None):
+                action=self.move_any(game_state,self.home_border,avoid=danger)
+            if(action is None):
                 action=self.flee(game_state,ghosts)
             return action
         return self.move_any(game_state,self.home_border,avoid=danger)
