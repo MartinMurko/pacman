@@ -230,7 +230,8 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
         #nevarni nasprotniki (niso prestrašeni in niso pacmani)
         ghosts=[]
         for index,st in self.visible_enemies(game_state):
-            if not st.is_pacman and st.scared_timer<=self.SCARED_SAFE:
+            #nasprotnik ob meji se šteje kot duh
+            if((not st.is_pacman or self.hdist(st.get_position())<=1) and st.scared_timer<=self.SCARED_SAFE):
                 ghosts.append(st.get_position())
         #razdalja do najbližjega duh
         ghostd=10000
@@ -258,7 +259,7 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
                     action=self.flee(game_state,ghosts)
                 return action
         #če je duh blizu in so blizu kapsule, pojdi po kapsulo
-        if(ghostd<=self.MGHOSTDIST and len(capsules)>0):
+        if(bot.is_pacman and ghostd<=self.MGHOSTDIST and len(capsules)>0):
             action=self.move_any(game_state,capsules,avoid=danger)
             if(action is not None):
                 return action
@@ -266,9 +267,21 @@ class OffensiveReflexAgent(ReflexCaptureAgent):
         #pobiraj najbližjo hrano, drugače probaj priti domov, ali beži od nasprotnika
         if(len(food)>0):
             action=self.move_any(game_state,food,avoid=danger)
+            if(action is None and not bot.is_pacman and len(ghosts)>0):
+                #mejo straži duh; premikamo se po najdlje možno od varnostnika
+                best=None
+                bv=None
+                for b in self.home_border:
+                    gd=10000
+                    for g in ghosts:
+                        gd=min(gd,self.dist(g,b))
+                    v=gd-0.3*self.dist(pos,b)
+                    if(bv is None or v>bv):
+                        best=b
+                        bv=v
+                action=self.move(game_state,best,avoid=self.enemy_set)
             if(action is None):
-                action=self.move_any(game_state,self.home_border,avoid=danger)
-            if(action is None):
+                action=self.move_any(game_state,self.home_border,avoid=danger)if(action is None):
                 action=self.flee(game_state,ghosts)
             return action
         return self.move_any(game_state,self.home_border,avoid=danger)
