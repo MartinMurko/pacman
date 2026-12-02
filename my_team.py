@@ -389,15 +389,11 @@ class DefensiveReflexAgent(ReflexCaptureAgent):
             #če je nasprotnik tik ob nas, ga pojemo
             elif(self.dist(pos,target)==1):
                 return self.move(game_state,target,avoid=stay_home)
-            if(action is not None):
-                return action
             action=self.move(game_state,target,avoid=stay_home)
             if(action is not None):
                 return action
         #nasprotnika ne vidimo, njegova pozicija je približno tam, kjer je nazadnje jedel
         if(self.last_eaten is not None):
-            if(action is not None):
-                return action
             #pojdi do mesta nazadnje pojedene hrane
             action=self.move(game_state,self.last_eaten,avoid=stay_home)
             if(action is not None):
