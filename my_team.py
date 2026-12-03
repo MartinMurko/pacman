@@ -316,7 +316,7 @@ class Plunderer(ReflexCaptureAgent):
     CARRY_DIST=0.3      #koliko več hrane nosimo za vsako polje, ki smo oddaljeni od doma
     CARRY_MIN=2       #najmanj hrane, ki jo naberemo, preden gremo domov
     CARRY_MAX=20      #največ hrane, ki jo naberemo, preden gremo domov
-    MGHOSTDIST=4      #razdalja najbližjega duha, pri kateri se ga izogibamo
+    MGHOSTDIST=3      #razdalja najbližjega duha, pri kateri se ga izogibamo
     DANGER_RADIUS=1   #polja do te razdalje od duha so nevarna
     SCARED_SAFE=2     #duh, ki bo prestrašen le še toliko potez ali manj, je nevaren
     END_MARGIN=5      #rezerva potez, da pridemo domov pred koncem igre
@@ -506,6 +506,7 @@ class Warden(Plunderer):
     FLEE_DIST=2          #ko smo prestrašeni, se od nasprotnika umaknemo, če je bližje od tega
     ALLIN_TIME=100       #ko izgubljamo in je do konca še toliko potez, branilec začne napadati
     SCARED_ATTACK=15     #ko je branilec prestrašen še toliko potez, gre v napad
+    
     def register_initial_state(self,game_state):
         super().register_initial_state(game_state)
         self.last_food=set(self.get_food_you_are_defending(game_state).as_list())
